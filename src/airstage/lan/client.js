@@ -193,6 +193,52 @@ class Client {
         );
     }
 
+    hasOutdoorTemperature(deviceId, callback) {
+        this.getDevice(deviceId, function(error, device) {
+            if (error) {
+                return callback(error, null);
+            }
+
+            // The parameter counts as supported even when its value is null
+            // (no reading right now). Units that don't support it leave it
+            // out of their response entirely.
+            const result = (
+                device.parameters !== null &&
+                typeof device.parameters === 'object' &&
+                constants.PARAMETER_OUTDOOR_TEMPERATURE in device.parameters
+            );
+
+            callback(null, result);
+        });
+    }
+
+    getOutdoorTemperature(deviceId, scale, callback) {
+        // Doesn't use getParameter(), which turns a null value into an
+        // error: here, null means "no reading right now", not a failure
+        this.getDevice(deviceId, (function(error, device) {
+            let parameterValue = null;
+            let result = null;
+
+            if (error) {
+                return callback(error, null);
+            }
+
+            if (device.parameters) {
+                parameterValue = device.parameters[constants.PARAMETER_OUTDOOR_TEMPERATURE] ?? null;
+            }
+
+            if (parameterValue !== null) {
+                result = this._indoorIntValueToTemperature(parameterValue);
+
+                if (scale === constants.TEMPERATURE_SCALE_FAHRENHEIT) {
+                    result = this._celsiusToFahrenheitExact(result);
+                }
+            }
+
+            callback(null, result);
+        }).bind(this));
+    }
+
     getTargetTemperature(deviceId, scale, callback) {
         this.getParameter(
             deviceId,
@@ -984,6 +1030,12 @@ class Client {
         );
 
         return constants.CELSIUS_TO_FAHRENHEIT_MAP[closestCelsius];
+    }
+
+    // Unlike _celsiusToFahrenheit, this doesn't snap to a valid setpoint
+    // (10-30 C), so it works for any reading, such as outdoor temperatures
+    _celsiusToFahrenheitExact(celsius) {
+        return (Math.round(((celsius * 9 / 5) + 32) * 10) / 10);
     }
 
     _operationModeToParameterValue(operationMode) {

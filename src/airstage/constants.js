@@ -16,6 +16,9 @@ module.exports.PARAMETER_POWERFUL = 'iu_powerful';
 module.exports.PARAMETER_ECONOMY = 'iu_economy';
 module.exports.PARAMETER_ENERGY_SAVING_FAN = 'iu_fan_ctrl';
 module.exports.PARAMETER_MINIMUM_HEAT = 'iu_min_heat';
+// Not every unit reports this one: units that don't simply leave it out of
+// their response (they don't reject the request)
+module.exports.PARAMETER_OUTDOOR_TEMPERATURE = 'iu_outdoor_tmp';
 
 module.exports.PARAMETER_NAMES_BESIDES_MODEL = [
     module.exports.PARAMETER_ON_OFF,
@@ -28,7 +31,8 @@ module.exports.PARAMETER_NAMES_BESIDES_MODEL = [
     module.exports.PARAMETER_POWERFUL,
     module.exports.PARAMETER_ECONOMY,
     module.exports.PARAMETER_ENERGY_SAVING_FAN,
-    module.exports.PARAMETER_MINIMUM_HEAT
+    module.exports.PARAMETER_MINIMUM_HEAT,
+    module.exports.PARAMETER_OUTDOOR_TEMPERATURE
 ];
 
 module.exports.PARAMETER_NAMES_ONLY_MODEL = [

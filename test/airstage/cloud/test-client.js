@@ -2430,3 +2430,93 @@ test('airstage.cloud.Client#setParameter calls _apiClient.postDevicesSetParamete
         done();
     });
 });
+
+function mockCloudOutdoorTemperatureResponse(context, parameters, error = null) {
+    context.mock.method(
+        clientWithAccessToken._apiClient,
+        'getDevice',
+        (deviceId, callback) => {
+            if (error) {
+                return callback({'error': error, 'response': null});
+            }
+
+            callback({
+                'error': null,
+                'response': {
+                    'deviceId': deviceId,
+                    'parameters': parameters
+                }
+            });
+        }
+    );
+    clientWithAccessToken.resetDeviceCache('12345');
+}
+
+[
+    ['a reading', [{'name': 'iu_outdoor_tmp', 'value': '5800'}], true],
+    ['no reading right now (65535)', [{'name': 'iu_outdoor_tmp', 'value': '65535'}], true],
+    ['the parameter missing', [{'name': 'iu_indoor_tmp', 'value': '7150'}], false]
+].forEach(function([description, parameters, expected]) {
+    test('airstage.cloud.Client#hasOutdoorTemperature with ' + description + ' returns ' + expected, (context, done) => {
+        mockCloudOutdoorTemperatureResponse(context, parameters);
+
+        clientWithAccessToken.hasOutdoorTemperature('12345', (error, result) => {
+            assert.strictEqual(error, null);
+            assert.strictEqual(result, expected);
+
+            done();
+        });
+    });
+});
+
+test('airstage.cloud.Client#hasOutdoorTemperature calls _apiClient.getDevice with error', (context, done) => {
+    mockCloudOutdoorTemperatureResponse(context, null, 'Error');
+
+    clientWithAccessToken.hasOutdoorTemperature('12345', (error, result) => {
+        assert.strictEqual(error, 'Error');
+        assert.strictEqual(result, null);
+
+        done();
+    });
+});
+
+[
+    ['5800 in Celsius', '5800', 'C', 8],
+    ['5800 in Fahrenheit', '5800', 'F', 46.4],
+    ['a negative value in Celsius', '3450', 'C', -15.5],
+    ['a negative value in Fahrenheit', '3450', 'F', 4.1],
+    ['no reading right now (65535)', '65535', 'C', null]
+].forEach(function([description, rawValue, scale, expected]) {
+    test('airstage.cloud.Client#getOutdoorTemperature with ' + description + ' returns ' + expected, (context, done) => {
+        mockCloudOutdoorTemperatureResponse(context, [{'name': 'iu_outdoor_tmp', 'value': rawValue}]);
+
+        clientWithAccessToken.getOutdoorTemperature('12345', scale, (error, result) => {
+            assert.strictEqual(error, null);
+            assert.strictEqual(result, expected);
+
+            done();
+        });
+    });
+});
+
+test('airstage.cloud.Client#getOutdoorTemperature with the parameter missing returns null', (context, done) => {
+    mockCloudOutdoorTemperatureResponse(context, [{'name': 'iu_indoor_tmp', 'value': '7150'}]);
+
+    clientWithAccessToken.getOutdoorTemperature('12345', 'C', (error, result) => {
+        assert.strictEqual(error, null);
+        assert.strictEqual(result, null);
+
+        done();
+    });
+});
+
+test('airstage.cloud.Client#getOutdoorTemperature calls _apiClient.getDevice with error', (context, done) => {
+    mockCloudOutdoorTemperatureResponse(context, null, 'Error');
+
+    clientWithAccessToken.getOutdoorTemperature('12345', 'C', (error, result) => {
+        assert.strictEqual(error, 'Error');
+        assert.strictEqual(result, null);
+
+        done();
+    });
+});

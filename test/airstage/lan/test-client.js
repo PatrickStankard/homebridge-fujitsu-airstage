@@ -2370,3 +2370,122 @@ test('airstage.lan.Client#refreshDeviceCache calls _apiClient.postGetParam with 
         done();
     });
 });
+
+test('airstage.lan.Client requests the outdoor temperature with the other parameters', (context) => {
+    assert.ok(
+        airstage.constants.PARAMETER_NAMES_BESIDES_MODEL.includes(airstage.constants.PARAMETER_OUTDOOR_TEMPERATURE)
+    );
+    assert.strictEqual(airstage.constants.PARAMETER_OUTDOOR_TEMPERATURE, 'iu_outdoor_tmp');
+});
+
+function mockLanOutdoorTemperatureResponse(context, value, error = null) {
+    context.mock.method(
+        clientWithCelsius._apiClient,
+        'postGetParam',
+        (hostname, deviceId, deviceSubId, list, callback) => {
+            if (error) {
+                return callback({'error': error, 'response': null});
+            }
+
+            // Like a real unit, only answer with the requested names that
+            // it knows about
+            const response = {
+                'value': {},
+                'read_res': 'ack',
+                'device_id': deviceId,
+                'device_sub_id': 0,
+                'req_id': '',
+                'modified_by': '',
+                'set_level': '03',
+                'cause': '',
+                'result': 'OK',
+                'error': ''
+            };
+            const knownValues = {
+                'iu_model': 'ASUH12KHTA',
+                'iu_indoor_tmp': '7150'
+            };
+
+            if (value !== undefined) {
+                knownValues['iu_outdoor_tmp'] = value;
+            }
+
+            list.forEach(function(name) {
+                if (name in knownValues) {
+                    response.value[name] = knownValues[name];
+                }
+            });
+
+            callback({'error': null, 'response': response});
+        }
+    );
+    clientWithCelsius.resetDeviceCache('39FFBB9D6EBA');
+}
+
+[
+    ['a reading', '5800', true],
+    ['no reading right now (65535)', '65535', true],
+    ['the parameter missing from the response', undefined, false]
+].forEach(function([description, value, expected]) {
+    test('airstage.lan.Client#hasOutdoorTemperature with ' + description + ' returns ' + expected, (context, done) => {
+        mockLanOutdoorTemperatureResponse(context, value);
+
+        clientWithCelsius.hasOutdoorTemperature('39FFBB9D6EBA', (error, result) => {
+            assert.strictEqual(error, null);
+            assert.strictEqual(result, expected);
+
+            done();
+        });
+    });
+});
+
+test('airstage.lan.Client#hasOutdoorTemperature calls _apiClient.postGetParam with error', (context, done) => {
+    mockLanOutdoorTemperatureResponse(context, undefined, 'Request timeout');
+
+    clientWithCelsius.hasOutdoorTemperature('39FFBB9D6EBA', (error, result) => {
+        assert.strictEqual(error, 'Request timeout');
+        assert.strictEqual(result, null);
+
+        done();
+    });
+});
+
+[
+    ['5800 in Celsius', '5800', 'C', 8],
+    ['5800 in Fahrenheit', '5800', 'F', 46.4],
+    ['a negative value in Celsius', '3450', 'C', -15.5],
+    ['a negative value in Fahrenheit', '3450', 'F', 4.1],
+    ['no reading right now (65535)', '65535', 'C', null],
+    ['the parameter missing from the response', undefined, 'C', null]
+].forEach(function([description, value, scale, expected]) {
+    test('airstage.lan.Client#getOutdoorTemperature with ' + description + ' returns ' + expected, (context, done) => {
+        mockLanOutdoorTemperatureResponse(context, value);
+
+        clientWithCelsius.getOutdoorTemperature('39FFBB9D6EBA', scale, (error, result) => {
+            assert.strictEqual(error, null);
+            assert.strictEqual(result, expected);
+
+            done();
+        });
+    });
+});
+
+test('airstage.lan.Client#getOutdoorTemperature calls _apiClient.postGetParam with error', (context, done) => {
+    mockLanOutdoorTemperatureResponse(context, undefined, 'Request timeout');
+
+    clientWithCelsius.getOutdoorTemperature('39FFBB9D6EBA', 'C', (error, result) => {
+        assert.strictEqual(error, 'Request timeout');
+        assert.strictEqual(result, null);
+
+        done();
+    });
+});
+
+test('airstage.lan.Client#getOutdoorTemperature with unknown device ID returns error', (context, done) => {
+    clientWithCelsius.getOutdoorTemperature('UNKNOWN', 'C', (error, result) => {
+        assert.strictEqual(error, 'No hostname for device ID: UNKNOWN');
+        assert.strictEqual(result, null);
+
+        done();
+    });
+});
