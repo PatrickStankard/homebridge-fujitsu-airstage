@@ -324,6 +324,20 @@ class Platform {
             );
         }
 
+        // Outdoor temperature
+        if (this.config.enableOutdoorTemperature) {
+            this._configureOutdoorTemperatureAccessory(
+                deviceId,
+                deviceName,
+                model
+            );
+        } else {
+            this.accessoryManager.unregisterOutdoorTemperatureAccessory(
+                deviceId,
+                deviceName
+            );
+        }
+
         // Fan
         if (this.config.enableFan) {
             this.accessoryManager.registerFanAccessory(
@@ -456,6 +470,65 @@ class Platform {
                 deviceName
             );
         }
+    }
+
+    // Not every unit reports an outdoor temperature. The accessory is only
+    // removed when the unit's (successful) response shows it doesn't, never
+    // because a request failed: removing it would lose its HomeKit room,
+    // name and automations.
+    _configureOutdoorTemperatureAccessory(deviceId, deviceName, model) {
+        const airstageClient = this._getAirstageClient(deviceId);
+
+        airstageClient.hasOutdoorTemperature(deviceId, (function(error, isSupported) {
+            if (error) {
+                if (this.accessoryManager.hasOutdoorTemperatureAccessory(deviceId)) {
+                    this.log.warn(
+                        'Could not check outdoor temperature support for ' + deviceName +
+                        ', keeping the existing accessory:',
+                        error
+                    );
+
+                    return this.accessoryManager.registerOutdoorTemperatureAccessory(
+                        deviceId,
+                        deviceName,
+                        model
+                    );
+                }
+
+                return this.log.warn(
+                    'Could not check outdoor temperature support for ' + deviceName +
+                    ', not adding the accessory until the next restart:',
+                    error
+                );
+            }
+
+            if (isSupported) {
+                return this.accessoryManager.registerOutdoorTemperatureAccessory(
+                    deviceId,
+                    deviceName,
+                    model
+                );
+            }
+
+            this.log.info(
+                'Not adding outdoor temperature accessory because the unit does not report it:',
+                deviceName
+            );
+
+            this.accessoryManager.unregisterOutdoorTemperatureAccessory(
+                deviceId,
+                deviceName,
+                false
+            );
+        }).bind(this));
+    }
+
+    _getAirstageClient(deviceId) {
+        if (this.lanDeviceIds.includes(deviceId)) {
+            return this.airstageLanClient;
+        }
+
+        return this.airstageCloudClient;
     }
 
     _refreshAirstageCloudClientTokenOrAuthenticate() {

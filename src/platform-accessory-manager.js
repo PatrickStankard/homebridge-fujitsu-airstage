@@ -79,6 +79,28 @@ class PlatformAccessoryManager {
         }
     }
 
+    registerOutdoorTemperatureAccessory(deviceId, deviceName, model) {
+        const suffix = constants.ACCESSORY_SUFFIX_OUTDOOR_TEMPERATURE;
+        const existingAccessory = this._getExistingAccessory(deviceId, suffix);
+
+        if (existingAccessory) {
+            this._updateExistingAccessory(existingAccessory, deviceId, model);
+
+            new accessories.OutdoorTemperatureAccessory(this.platform, existingAccessory);
+        } else {
+            const newAccessory = this._instantiateNewAccessory(
+                deviceId,
+                deviceName,
+                model,
+                suffix
+            );
+
+            new accessories.OutdoorTemperatureAccessory(this.platform, newAccessory);
+
+            this._registerNewAccessory(newAccessory, deviceId, model);
+        }
+    }
+
     registerFanAccessory(deviceId, deviceName, model) {
         const suffix = constants.ACCESSORY_SUFFIX_FAN;
         const existingAccessory = this._getExistingAccessory(deviceId, suffix);
@@ -295,6 +317,20 @@ class PlatformAccessoryManager {
         this._unregisterAccessory(deviceId, deviceName, suffix);
     }
 
+    hasOutdoorTemperatureAccessory(deviceId) {
+        const suffix = constants.ACCESSORY_SUFFIX_OUTDOOR_TEMPERATURE;
+
+        return (this._getExistingAccessory(deviceId, suffix) !== null);
+    }
+
+    // `log` is false when the caller logs its own reason (e.g. the unit
+    // doesn't report an outdoor temperature) instead of "disabled in the config"
+    unregisterOutdoorTemperatureAccessory(deviceId, deviceName, log = true) {
+        const suffix = constants.ACCESSORY_SUFFIX_OUTDOOR_TEMPERATURE;
+
+        this._unregisterAccessory(deviceId, deviceName, suffix, log);
+    }
+
     unregisterFanAccessory(deviceId, deviceName) {
         const suffix = constants.ACCESSORY_SUFFIX_FAN;
 
@@ -361,6 +397,7 @@ class PlatformAccessoryManager {
         this.refreshHeaterCoolerAccessoryCharacteristics(deviceId);
         this.refreshThermostatAccessoryCharacteristics(deviceId);
         this.refreshTemperatureAccessoryCharacteristics(deviceId);
+        this.refreshOutdoorTemperatureAccessoryCharacteristics(deviceId);
         this.refreshFanAccessoryCharacteristics(deviceId);
         this.refreshVerticalAirflowDirectionAccessoryCharacteristics(deviceId);
         this.refreshAutoFanSpeedSwitchAccessoryCharacteristics(deviceId);
@@ -432,6 +469,24 @@ class PlatformAccessoryManager {
                 this.Characteristic.CurrentTemperature,
                 this.Characteristic.TargetTemperature,
                 this.Characteristic.TemperatureDisplayUnits
+            ]
+        );
+    }
+
+    refreshOutdoorTemperatureAccessoryCharacteristics(deviceId) {
+        const suffix = constants.ACCESSORY_SUFFIX_OUTDOOR_TEMPERATURE;
+        const accessory = this._getExistingAccessory(deviceId, suffix);
+
+        if (accessory === null) {
+            return false;
+        }
+
+        return this._refreshAccessoryCharacteristics(
+            accessory,
+            [
+                this.Characteristic.CurrentTemperature,
+                this.Characteristic.StatusActive,
+                this.Characteristic.StatusFault
             ]
         );
     }
@@ -598,6 +653,11 @@ class PlatformAccessoryManager {
                 (function(error, value) {
                     if (error === null) {
                         characteristic.sendEventNotification(value);
+                    } else if (error === constants.ERROR_NO_READING_AVAILABLE) {
+                        // Expected while a sensor waits for its first
+                        // reading, so not logged as an error
+                        logMessage = logMessage + ' skipped: ' + error;
+                        this.platform.log.debug(logMessage);
                     } else {
                         logMessage = logMessage + ' failed with error: ' + error;
                         this.platform.log.error(logMessage);

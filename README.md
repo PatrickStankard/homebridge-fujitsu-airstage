@@ -36,6 +36,7 @@ installed and configured this plugin:
             "enableHeaterCooler": false,
             "enableThermostat": true,
             "enableTemperature": false,
+            "enableOutdoorTemperature": false,
             "enableFan": true,
             "enableVerticalAirflowDirection": false,
             "enableAutoFanSpeedSwitch": false,
@@ -74,6 +75,21 @@ Similar to the Thermostat accessory, this accessory allows you to control the
 temperature, and power state (on/off) of your device - but _not_ the operating
 mode (cool/heat/auto). This is useful in situations where you only want to
 set the temperature, such as in HomeKit scenes and automations.
+
+### Outdoor Temperature
+
+This accessory is a temperature sensor that shows the outdoor temperature
+reported by your device (the same value as in the Airstage app). It is
+read-only and updates at your polling interval, for both cloud and LAN
+devices. This is disabled by default.
+
+- If your device doesn't report an outdoor temperature, the accessory isn't
+  added for it.
+- If your device reports it but has no reading right now, the sensor shows
+  its last value and is marked as inactive. Right after Homebridge starts,
+  before the first reading arrives, it shows "No Response".
+- If several indoor units share one outdoor unit, each indoor unit gets its
+  own sensor.
 
 ### Fan
 

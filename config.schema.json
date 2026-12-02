@@ -184,6 +184,12 @@
                 "type": "boolean",
                 "default": false
             },
+            "enableOutdoorTemperature": {
+                "title": "Enable outdoor temperature sensor",
+                "type": "boolean",
+                "default": false,
+                "description": "Shows the outdoor temperature reported by the unit as a temperature sensor. Units that don't report it are skipped."
+            },
             "enableFan": {
                 "title": "Enable fan control",
                 "type": "boolean",
