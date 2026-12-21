@@ -1798,3 +1798,281 @@ test('Platform#discoverDevices does not register accessory when enablePowerfulSw
         done();
     });
 });
+
+function createCloudPlatformForOutdoorTemperature(context, enableOutdoorTemperature, hasOutdoorTemperatureResult) {
+    const platformConfig = {
+        'platform': 'fujitsu-airstage',
+        'enableCloudControl': true,
+        'region': 'us',
+        'country': 'United States',
+        'language': 'en',
+        'email': 'test@example.com',
+        'password': 'test1234',
+        'cloudPollingInterval': 30,
+        'lanDevices': [],
+        'lanTemperatureScale': 'C',
+        'lanPollingInterval': 30,
+        'lanPollingIntervalUnits': 'm',
+        'enableThermostat': false,
+        'enableFan': false
+    };
+
+    if (enableOutdoorTemperature !== undefined) {
+        platformConfig.enableOutdoorTemperature = enableOutdoorTemperature;
+    }
+
+    const platform = new Platform(
+        mockHomebridge.platform.log,
+        platformConfig,
+        mockHomebridge.platform.api,
+        false
+    );
+    context.mock.method(
+        platform.airstageCloudClient,
+        'refreshTokenOrAuthenticate',
+        (callback) => {
+            callback(null);
+        }
+    );
+    context.mock.method(
+        platform.airstageCloudClient,
+        'getUserMetadata',
+        (callback) => {
+            callback(null);
+        }
+    );
+    context.mock.method(
+        platform.airstageCloudClient,
+        'getDevices',
+        (limit, callback) => {
+            callback(null, {
+                'metadata': {
+                    'testDevice': {
+                        'deviceName': 'Test Device'
+                    }
+                },
+                'parameters': {
+                    'testDevice': {
+                        'iu_model': 'Fujitsu Mini Split'
+                    }
+                }
+            });
+        }
+    );
+    context.mock.method(
+        platform.airstageCloudClient,
+        'hasOutdoorTemperature',
+        (deviceId, callback) => {
+            callback(hasOutdoorTemperatureResult[0], hasOutdoorTemperatureResult[1]);
+        }
+    );
+
+    return platform;
+}
+
+function createCachedOutdoorTemperatureAccessory() {
+    return new mockHomebridge.platform.api.platformAccessory(
+        'Test Device Outdoor Temperature',
+        hap.uuid.generate('testDevice-outdoor-temperature')
+    );
+}
+
+test('Platform#discoverDevices registers accessory when enableOutdoorTemperature is true and the unit reports it', (context, done) => {
+    const platform = createCloudPlatformForOutdoorTemperature(context, true, [null, true]);
+
+    platform.discoverDevices(function(error) {
+        assert.strictEqual(error, null);
+        assert.strictEqual(platform.accessories.length, 1);
+        assert.strictEqual(platform.accessories[0].name, 'Test Device Outdoor Temperature');
+        assert.strictEqual(platform.airstageCloudClient.hasOutdoorTemperature.mock.calls[0].arguments[0], 'testDevice');
+
+        mockHomebridge.resetMocks();
+
+        done();
+    });
+});
+
+test('Platform#discoverDevices does not register accessory when enableOutdoorTemperature is true but the unit does not report it', (context, done) => {
+    const platform = createCloudPlatformForOutdoorTemperature(context, true, [null, false]);
+    const cachedAccessory = createCachedOutdoorTemperatureAccessory();
+    platform.accessories = [cachedAccessory];
+
+    platform.discoverDevices(function(error) {
+        assert.strictEqual(error, null);
+
+        const unregisterCalls = mockHomebridge.platform.api.unregisterPlatformAccessories.mock.calls;
+        assert.strictEqual(unregisterCalls.length, 1);
+        assert.strictEqual(unregisterCalls[0].arguments[2][0], cachedAccessory);
+        assert.strictEqual(mockHomebridge.platform.api.registerPlatformAccessories.mock.calls.length, 0);
+
+        const infoMessages = mockHomebridge.platform.log.info.mock.calls.map(call => call.arguments[0]);
+        assert.ok(infoMessages.includes('Not adding outdoor temperature accessory because the unit does not report it:'));
+        assert.ok(infoMessages.includes('Not adding accessory because it is disabled in the config:'));
+        // "disabled in the config" must only be logged for the disabled
+        // thermostat and fan accessories, not for the outdoor temperature one
+        const disabledCalls = mockHomebridge.platform.log.info.mock.calls.filter(
+            call => call.arguments[0] === 'Not adding accessory because it is disabled in the config:'
+        );
+        assert.ok(disabledCalls.every(call => call.arguments[1].includes('Outdoor') === false));
+
+        mockHomebridge.resetMocks();
+
+        done();
+    });
+});
+
+test('Platform#discoverDevices keeps the cached accessory when checking outdoor temperature support fails', (context, done) => {
+    const platform = createCloudPlatformForOutdoorTemperature(context, true, ['Request timeout', null]);
+    const cachedAccessory = createCachedOutdoorTemperatureAccessory();
+    platform.accessories = [cachedAccessory];
+
+    platform.discoverDevices(function(error) {
+        assert.strictEqual(error, null);
+        assert.strictEqual(mockHomebridge.platform.api.unregisterPlatformAccessories.mock.calls.length, 0);
+        assert.strictEqual(mockHomebridge.platform.api.updatePlatformAccessories.mock.calls.length, 1);
+        assert.strictEqual(mockHomebridge.platform.api.updatePlatformAccessories.mock.calls[0].arguments[0][0], cachedAccessory);
+        assert.strictEqual(platform.accessories.length, 1);
+        assert.strictEqual(mockHomebridge.platform.log.warn.mock.calls.length, 1);
+        assert.ok(mockHomebridge.platform.log.warn.mock.calls[0].arguments[0].includes('keeping the existing accessory'));
+
+        mockHomebridge.resetMocks();
+
+        done();
+    });
+});
+
+test('Platform#discoverDevices does not add a new accessory when checking outdoor temperature support fails', (context, done) => {
+    const platform = createCloudPlatformForOutdoorTemperature(context, true, ['Request timeout', null]);
+
+    platform.discoverDevices(function(error) {
+        assert.strictEqual(error, null);
+        assert.strictEqual(platform.accessories.length, 0);
+        assert.strictEqual(mockHomebridge.platform.api.registerPlatformAccessories.mock.calls.length, 0);
+        assert.strictEqual(mockHomebridge.platform.log.warn.mock.calls.length, 1);
+        assert.ok(mockHomebridge.platform.log.warn.mock.calls[0].arguments[0].includes('not adding the accessory until the next restart'));
+
+        mockHomebridge.resetMocks();
+
+        done();
+    });
+});
+
+test('Platform#discoverDevices does not register accessory when enableOutdoorTemperature is false', (context, done) => {
+    const platform = createCloudPlatformForOutdoorTemperature(context, false, [null, true]);
+    const cachedAccessory = createCachedOutdoorTemperatureAccessory();
+    platform.accessories = [cachedAccessory];
+
+    platform.discoverDevices(function(error) {
+        assert.strictEqual(error, null);
+        assert.strictEqual(platform.airstageCloudClient.hasOutdoorTemperature.mock.calls.length, 0);
+        assert.strictEqual(mockHomebridge.platform.api.unregisterPlatformAccessories.mock.calls.length, 1);
+        assert.strictEqual(mockHomebridge.platform.api.unregisterPlatformAccessories.mock.calls[0].arguments[2][0], cachedAccessory);
+
+        mockHomebridge.resetMocks();
+
+        done();
+    });
+});
+
+test('Platform#discoverDevices does not register accessory when enableOutdoorTemperature is missing (disabled by default)', (context, done) => {
+    const platform = createCloudPlatformForOutdoorTemperature(context, undefined, [null, true]);
+
+    platform.discoverDevices(function(error) {
+        assert.strictEqual(error, null);
+        assert.strictEqual(platform.accessories.length, 0);
+        assert.strictEqual(platform.airstageCloudClient.hasOutdoorTemperature.mock.calls.length, 0);
+
+        mockHomebridge.resetMocks();
+
+        done();
+    });
+});
+
+function createLanPlatformForOutdoorTemperature(context, outdoorTemperatureValue) {
+    const platformConfig = {
+        'platform': 'fujitsu-airstage',
+        'enableCloudControl': false,
+        'enableLanControl': true,
+        'lanDevices': [
+            {
+                'displayName': 'Living room',
+                'hostname': '1.2.3.4',
+                'macAddress': 'c0:bf:be:6b:01:a7'
+            }
+        ],
+        'lanTemperatureScale': 'C',
+        'lanPollingInterval': 30,
+        'lanPollingIntervalUnits': 'm',
+        'enableThermostat': false,
+        'enableFan': false,
+        'enableOutdoorTemperature': true
+    };
+    const platform = new Platform(
+        mockHomebridge.platform.log,
+        platformConfig,
+        mockHomebridge.platform.api,
+        false
+    );
+
+    // Uses the real LAN client, with only the HTTP call mocked: like a real
+    // unit, it only answers with the requested names it knows about
+    context.mock.method(
+        platform.airstageLanClient._apiClient,
+        'postGetParam',
+        (hostname, deviceId, deviceSubId, list, callback) => {
+            const knownValues = {
+                'iu_model': 'ASUH12KHTA',
+                'iu_indoor_tmp': '7150'
+            };
+            const value = {};
+
+            if (outdoorTemperatureValue !== undefined) {
+                knownValues['iu_outdoor_tmp'] = outdoorTemperatureValue;
+            }
+
+            list.forEach(function(name) {
+                if (name in knownValues) {
+                    value[name] = knownValues[name];
+                }
+            });
+
+            callback({'error': null, 'response': {'value': value, 'result': 'OK'}});
+        }
+    );
+
+    return platform;
+}
+
+test('Platform#discoverDevices registers accessory for a LAN unit that reports the outdoor temperature', (context, done) => {
+    const platform = createLanPlatformForOutdoorTemperature(context, '5800');
+
+    platform.discoverDevices(function(error) {
+        assert.strictEqual(error, null);
+        assert.strictEqual(platform.accessories.length, 1);
+        assert.strictEqual(platform.accessories[0].name, 'Living room Outdoor Temperature');
+        assert.strictEqual(platform.accessories[0].context.airstageClient, platform.airstageLanClient);
+        assert.strictEqual(platform.accessories[0].context.deviceId, 'C0BFBE6B01A7');
+
+        platform.airstageLanClient.getOutdoorTemperature('C0BFBE6B01A7', 'C', (error, temperature) => {
+            assert.strictEqual(error, null);
+            assert.strictEqual(temperature, 8);
+
+            mockHomebridge.resetMocks();
+
+            done();
+        });
+    });
+});
+
+test('Platform#discoverDevices does not register accessory for a LAN unit that does not report the outdoor temperature', (context, done) => {
+    const platform = createLanPlatformForOutdoorTemperature(context, undefined);
+
+    platform.discoverDevices(function(error) {
+        assert.strictEqual(error, null);
+        assert.strictEqual(platform.accessories.length, 0);
+
+        mockHomebridge.resetMocks();
+
+        done();
+    });
+});
